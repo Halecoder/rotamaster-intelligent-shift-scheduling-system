@@ -8,25 +8,33 @@ import { Label } from '@/components/ui/label';
 import { Plus, Trash2, Save, Users, Layers, ListOrdered } from 'lucide-react';
 import { toast } from 'sonner';
 import { Checkbox } from '@/components/ui/checkbox';
+import { RefreshCw } from 'lucide-react';
+
+type GlobalData = {
+  staff: Staff[];
+  rounds: Round[];
+  config: SystemConfig;
+};
 export function AdminPanel() {
   const queryClient = useQueryClient();
-  const { data } = useQuery({
+  const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['globalData'],
     queryFn: async () => {
       const res = await fetch('/api/data');
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as ApiResponse<{ staff: Staff[], rounds: Round[], config: SystemConfig }>;
-      if (!json.success || json.data === undefined) {
+      if (!json.success) throw new Error(json.error ?? 'API error');
+      if (json.data === undefined) {
         return { staff: [], rounds: [], config: { anchorDate: new Date().toISOString(), rotationOrderIds: [] } };
       }
       return json.data;
     },
   });
   const staffMutation = useMutation({
-    mutationFn: (newStaff: Staff[]) => fetch('/api/staff', { 
-      method: 'POST', 
+    mutationFn: (newStaff: Staff[]) => fetch('/api/staff', {
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newStaff) 
+      body: JSON.stringify(newStaff)
     }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['globalData'] });
@@ -44,18 +52,53 @@ export function AdminPanel() {
       toast.success('Rounds updated');
     }
   });
-  if (!data) return <div>Loading config...</div>;
+  if (isLoading) {
+    return <div className="h-[400px] w-full bg-muted animate-pulse rounded-lg" />;
+  }
+
+  if (isError) {
+    return (
+      <div className="flex flex-col items-center justify-center h-[400px] border rounded-lg bg-muted/50">
+        <RefreshCw className="h-12 w-12 animate-spin text-muted-foreground mb-4" />
+        <h3 className="text-lg font-semibold mb-2">Failed to load configuration</h3>
+        <p className="text-muted-foreground mb-4 max-w-md text-center">
+          {error instanceof Error ? error.message : 'An unexpected error occurred'}
+        </p>
+        <Button onClick={() => refetch()} variant="outline">
+          Try Again
+        </Button>
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="flex flex-col items-center justify-center h-[400px] border rounded-lg bg-muted/50">
+        <Layers className="h-12 w-12 text-muted-foreground mb-4" />
+        <h3 className="text-lg font-semibold mb-2">No configuration data</h3>
+        <p className="text-muted-foreground text-center">
+          Configuration is empty. Create staff and rounds to get started.
+        </p>
+      </div>
+    );
+  }
   const handleAddStaff = () => {
     const name = prompt('Enter staff name:');
     if (name) {
       const newStaff = [...data.staff, { id: crypto.randomUUID(), name, email: `${name.toLowerCase().replace(' ', '.')}@example.com` }];
-      queryClient.setQueryData(['globalData'], (old: any) => ({ ...old, staff: newStaff }));
+      queryClient.setQueryData(['globalData'], (old: GlobalData | undefined) => ({
+        ...((old ?? { staff: [], rounds: [], config: { anchorDate: new Date().toISOString(), rotationOrderIds: [] } }) as GlobalData),
+        staff: newStaff
+      }));
       staffMutation.mutate(newStaff);
     }
   };
   const handleRemoveStaff = (id: string) => {
     const newStaff = data.staff.filter(s => s.id !== id);
-    queryClient.setQueryData(['globalData'], (old: any) => ({ ...old, staff: newStaff }));
+    queryClient.setQueryData(['globalData'], (old: GlobalData | undefined) => ({
+      ...((old ?? { staff: [], rounds: [], config: { anchorDate: new Date().toISOString(), rotationOrderIds: [] } }) as GlobalData),
+      staff: newStaff
+    }));
     staffMutation.mutate(newStaff);
   };
   const handleCreateRound = () => {
@@ -63,16 +106,21 @@ export function AdminPanel() {
     if (name) {
       const newRound = { id: crypto.randomUUID(), name, monStaffIds: [], friStaffIds: [] };
       const newRounds = [...data.rounds, newRound];
-      queryClient.setQueryData(['globalData'], (old: any) => ({ ...old, rounds: newRounds }));
+      queryClient.setQueryData(['globalData'], (old: GlobalData | undefined) => ({
+        ...((old ?? { staff: [], rounds: [], config: { anchorDate: new Date().toISOString(), rotationOrderIds: [] } }) as GlobalData),
+        rounds: newRounds
+      }));
       roundMutation.mutate(newRounds);
     }
   };
 
   const updateRoundMon = (roundId: string, staffId: string, checked: boolean) => {
-    queryClient.setQueryData(['globalData'], (old: any) => {
-      if (!old?.rounds) return old;
+    queryClient.setQueryData(['globalData'], (old: GlobalData | undefined) => {
+      if (!old?.rounds) {
+        return old;
+      }
       return {
-        ...old,
+        ...((old ?? { staff: [], rounds: [], config: { anchorDate: new Date().toISOString(), rotationOrderIds: [] } }) as GlobalData),
         rounds: old.rounds.map((r: Round) => r.id === roundId ? {
           ...r,
           monStaffIds: checked
@@ -90,10 +138,12 @@ export function AdminPanel() {
   };
 
   const updateRoundFri = (roundId: string, staffId: string, checked: boolean) => {
-    queryClient.setQueryData(['globalData'], (old: any) => {
-      if (!old?.rounds) return old;
+    queryClient.setQueryData(['globalData'], (old: GlobalData | undefined) => {
+      if (!old?.rounds) {
+        return old;
+      }
       return {
-        ...old,
+        ...((old ?? { staff: [], rounds: [], config: { anchorDate: new Date().toISOString(), rotationOrderIds: [] } }) as GlobalData),
         rounds: old.rounds.map((r: Round) => r.id === roundId ? {
           ...r,
           friStaffIds: checked
@@ -148,7 +198,10 @@ export function AdminPanel() {
                   <h4 className="font-bold text-indigo-600">{round.name}</h4>
                   <Button variant="ghost" size="icon" onClick={() => {
                     const newRounds = data.rounds.filter(r => r.id !== round.id);
-                    queryClient.setQueryData(['globalData'], (old: any) => ({ ...old, rounds: newRounds }));
+                    queryClient.setQueryData(['globalData'], (old: GlobalData | undefined) => ({
+                      ...((old ?? { staff: [], rounds: [], config: { anchorDate: new Date().toISOString(), rotationOrderIds: [] } }) as GlobalData),
+                      rounds: newRounds
+                    }));
                     roundMutation.mutate(newRounds);
                   }}>
                     <Trash2 className="h-4 w-4" />
