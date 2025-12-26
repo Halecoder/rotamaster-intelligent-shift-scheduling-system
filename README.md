@@ -1,6 +1,6 @@
 # Cloudflare Workers React Template
 
-[cloudflarebutton]
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Halecoder/rotamaster-intelligent-shift-scheduling-system)
 
 A production-ready full-stack starter template for Cloudflare Workers. Features a powerful backend with Hono API routing and Durable Objects for stateful storage, paired with a modern React frontend built on Vite, TypeScript, Tailwind CSS, and shadcn/ui.
 
@@ -98,7 +98,7 @@ bun run deploy
 - Automatic Durable Object migrations.
 - Observability enabled.
 
-[cloudflarebutton]
+[![Deploy to Cloudflare](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/Halecoder/rotamaster-intelligent-shift-scheduling-system)
 
 **Custom Domain**:
 ```bash
