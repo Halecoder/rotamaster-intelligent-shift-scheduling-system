@@ -14,19 +14,31 @@ export function AdminPanel() {
     queryKey: ['globalData'],
     queryFn: async () => {
       const res = await fetch('/api/data');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = (await res.json()) as ApiResponse<{ staff: Staff[], rounds: Round[], config: SystemConfig }>;
+      if (!json.success || json.data === undefined) {
+        return { staff: [], rounds: [], config: { anchorDate: new Date().toISOString(), rotationOrderIds: [] } };
+      }
       return json.data;
     },
   });
   const staffMutation = useMutation({
-    mutationFn: (newStaff: Staff[]) => fetch('/api/staff', { method: 'POST', body: JSON.stringify(newStaff) }),
+    mutationFn: (newStaff: Staff[]) => fetch('/api/staff', { 
+      method: 'POST', 
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(newStaff) 
+    }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['globalData'] });
       toast.success('Staff list updated');
     }
   });
   const roundMutation = useMutation({
-    mutationFn: (rounds: Round[]) => fetch('/api/rounds', { method: 'POST', body: JSON.stringify(rounds) }),
+    mutationFn: (rounds: Round[]) => fetch('/api/rounds', { 
+      method: 'POST', 
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(rounds) 
+    }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['globalData'] });
       toast.success('Rounds updated');
@@ -36,17 +48,66 @@ export function AdminPanel() {
   const handleAddStaff = () => {
     const name = prompt('Enter staff name:');
     if (name) {
-      staffMutation.mutate([...data.staff, { id: crypto.randomUUID(), name, email: `${name.toLowerCase().replace(' ', '.')}@example.com` }]);
+      const newStaff = [...data.staff, { id: crypto.randomUUID(), name, email: `${name.toLowerCase().replace(' ', '.')}@example.com` }];
+      queryClient.setQueryData(['globalData'], (old: any) => ({ ...old, staff: newStaff }));
+      staffMutation.mutate(newStaff);
     }
   };
   const handleRemoveStaff = (id: string) => {
-    staffMutation.mutate(data.staff.filter(s => s.id !== id));
+    const newStaff = data.staff.filter(s => s.id !== id);
+    queryClient.setQueryData(['globalData'], (old: any) => ({ ...old, staff: newStaff }));
+    staffMutation.mutate(newStaff);
   };
   const handleCreateRound = () => {
     const name = prompt('Enter round name:');
     if (name) {
-      roundMutation.mutate([...data.rounds, { id: crypto.randomUUID(), name, monStaffIds: [], friStaffIds: [] }]);
+      const newRound = { id: crypto.randomUUID(), name, monStaffIds: [], friStaffIds: [] };
+      const newRounds = [...data.rounds, newRound];
+      queryClient.setQueryData(['globalData'], (old: any) => ({ ...old, rounds: newRounds }));
+      roundMutation.mutate(newRounds);
     }
+  };
+
+  const updateRoundMon = (roundId: string, staffId: string, checked: boolean) => {
+    queryClient.setQueryData(['globalData'], (old: any) => {
+      if (!old?.rounds) return old;
+      return {
+        ...old,
+        rounds: old.rounds.map((r: Round) => r.id === roundId ? {
+          ...r,
+          monStaffIds: checked
+            ? [...r.monStaffIds, staffId]
+            : r.monStaffIds.filter((id: string) => id !== staffId)
+        } : r)
+      };
+    });
+    roundMutation.mutate(data.rounds.map((r: Round) => r.id === roundId ? {
+      ...r,
+      monStaffIds: checked
+        ? [...r.monStaffIds, staffId]
+        : r.monStaffIds.filter((id: string) => id !== staffId)
+    } : r));
+  };
+
+  const updateRoundFri = (roundId: string, staffId: string, checked: boolean) => {
+    queryClient.setQueryData(['globalData'], (old: any) => {
+      if (!old?.rounds) return old;
+      return {
+        ...old,
+        rounds: old.rounds.map((r: Round) => r.id === roundId ? {
+          ...r,
+          friStaffIds: checked
+            ? [...r.friStaffIds, staffId]
+            : r.friStaffIds.filter((id: string) => id !== staffId)
+        } : r)
+      };
+    });
+    roundMutation.mutate(data.rounds.map((r: Round) => r.id === roundId ? {
+      ...r,
+      friStaffIds: checked
+        ? [...r.friStaffIds, staffId]
+        : r.friStaffIds.filter((id: string) => id !== staffId)
+    } : r));
   };
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
@@ -85,7 +146,11 @@ export function AdminPanel() {
               <div key={round.id} className="p-4 border rounded-lg space-y-3">
                 <div className="flex justify-between items-center">
                   <h4 className="font-bold text-indigo-600">{round.name}</h4>
-                  <Button variant="ghost" size="icon" onClick={() => roundMutation.mutate(data.rounds.filter(r => r.id !== round.id))}>
+                  <Button variant="ghost" size="icon" onClick={() => {
+                    const newRounds = data.rounds.filter(r => r.id !== round.id);
+                    queryClient.setQueryData(['globalData'], (old: any) => ({ ...old, rounds: newRounds }));
+                    roundMutation.mutate(newRounds);
+                  }}>
                     <Trash2 className="h-4 w-4" />
                   </Button>
                 </div>
@@ -98,12 +163,7 @@ export function AdminPanel() {
                           <Checkbox 
                             id={`mon-${round.id}-${s.id}`}
                             checked={round.monStaffIds.includes(s.id)}
-                            onCheckedChange={(checked) => {
-                              const updated = data.rounds.map(r => r.id === round.id ? {
-                                ...r, monStaffIds: checked ? [...r.monStaffIds, s.id] : r.monStaffIds.filter(id => id !== s.id)
-                              } : r);
-                              roundMutation.mutate(updated);
-                            }}
+                            onCheckedChange={(checked) => updateRoundMon(round.id, s.id, !!checked)}
                           />
                           <label htmlFor={`mon-${round.id}-${s.id}`} className="text-sm">{s.name}</label>
                         </div>
@@ -118,12 +178,7 @@ export function AdminPanel() {
                           <Checkbox 
                             id={`fri-${round.id}-${s.id}`}
                             checked={round.friStaffIds.includes(s.id)}
-                            onCheckedChange={(checked) => {
-                              const updated = data.rounds.map(r => r.id === round.id ? {
-                                ...r, friStaffIds: checked ? [...r.friStaffIds, s.id] : r.friStaffIds.filter(id => id !== s.id)
-                              } : r);
-                              roundMutation.mutate(updated);
-                            }}
+                            onCheckedChange={(checked) => updateRoundFri(round.id, s.id, !!checked)}
                           />
                           <label htmlFor={`fri-${round.id}-${s.id}`} className="text-sm">{s.name}</label>
                         </div>

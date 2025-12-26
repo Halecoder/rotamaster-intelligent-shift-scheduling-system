@@ -7,7 +7,7 @@ import { ScheduleGrid } from '@/components/ScheduleGrid';
 import { AdminPanel } from '@/components/AdminPanel';
 import { Button } from '@/components/ui/button';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ApiResponse, WeeklySchedule } from '@shared/types';
+import { ApiResponse, WeeklySchedule, Staff, Round, SystemConfig } from '@shared/types';
 import { format } from 'date-fns';
 import { Toaster } from '@/components/ui/sonner';
 export function HomePage() {
@@ -21,6 +21,7 @@ export function HomePage() {
     queryKey: ['schedule', currentDate.toISOString()],
     queryFn: async () => {
       const res = await fetch(`/api/schedule?date=${currentDate.toISOString()}`);
+      if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
       const json = (await res.json()) as ApiResponse<WeeklySchedule>;
       if (!json.success) throw new Error(json.error);
       return json.data;
@@ -30,8 +31,10 @@ export function HomePage() {
     queryKey: ['globalData'],
     queryFn: async () => {
       const res = await fetch('/api/data');
-      const json = (await res.json()) as ApiResponse;
-      return json.data;
+      if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+      const json = await res.json() as ApiResponse<{staff: Staff[], rounds: Round[], config: SystemConfig}>;
+      if (!json.success) throw new Error(json.error);
+      return json.data ?? {staff: [], rounds: [], config: {anchorDate: new Date().toISOString(), rotationOrderIds: []}};
     },
   });
   return (
