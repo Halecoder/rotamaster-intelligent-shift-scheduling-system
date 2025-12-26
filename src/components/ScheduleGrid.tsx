@@ -9,7 +9,15 @@ interface ScheduleGridProps {
   staff: Staff[];
 }
 export function ScheduleGrid({ schedule, staff }: ScheduleGridProps) {
-  if (!schedule) return null;
+  if (!schedule) {
+    return (
+      <Card className="border-2 border-dashed border-muted">
+        <CardContent className="p-8 text-center">
+          <p className="text-lg font-medium text-muted-foreground">No shifts assigned this week</p>
+        </CardContent>
+      </Card>
+    );
+  }
   const days = [
     { key: 'monday', label: 'Monday' },
     { key: 'tuesday', label: 'Tuesday' },
@@ -21,15 +29,30 @@ export function ScheduleGrid({ schedule, staff }: ScheduleGridProps) {
     <div className="grid grid-cols-1 md:grid-cols-5 gap-4 overflow-x-auto">
       {days.map(({ key, label }) => {
         const dayData = schedule.days[key];
-        const assignedStaff = staff.filter((s) => dayData.staffIds.includes(s.id));
+        if (!dayData) {
+          return (
+            <Card key={key} className="flex flex-col h-full border-t-4 border-t-gray-500 shadow-sm">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-lg font-bold">{label}</CardTitle>
+                <p className="text-xs text-muted-foreground">No date</p>
+              </CardHeader>
+              <CardContent className="flex-1">
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground italic">No shifts assigned</p>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        }
+        const assignedStaff = staff.filter((s) => (dayData.staffIds || []).includes(s.id));
         return (
           <Card key={key} className="flex flex-col h-full border-t-4 border-t-indigo-500 shadow-sm">
-            <CardHeader className="pb-2">
-              <CardTitle className="text-lg font-bold">{label}</CardTitle>
-              <p className="text-xs text-muted-foreground">
-                {format(parseISO(dayData.date), 'MMM d')}
-              </p>
-            </CardHeader>
+              <CardHeader className="pb-2">
+                <CardTitle className="text-lg font-bold">{label}</CardTitle>
+                <p className="text-xs text-muted-foreground">
+                  {dayData.date ? format(parseISO(dayData.date), 'MMM d') : 'No date'}
+                </p>
+              </CardHeader>
             <CardContent className="flex-1">
               <div className="space-y-2">
                 {assignedStaff.length > 0 ? (
@@ -52,7 +75,7 @@ export function ScheduleGrid({ schedule, staff }: ScheduleGridProps) {
       })}
       <div className="md:col-span-5 mt-4 p-4 bg-muted/30 rounded-lg border border-dashed text-center">
         <p className="text-sm font-medium text-muted-foreground">
-          Active Round: <span className="text-foreground font-bold">{schedule.roundName}</span>
+          Active Round: <span className="text-foreground font-bold">{schedule.roundName || 'None'}</span>
         </p>
       </div>
     </div>

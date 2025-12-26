@@ -17,7 +17,7 @@ export function HomePage() {
   const resetToToday = useRotaStore((s) => s.resetToToday);
   const viewMode = useRotaStore((s) => s.viewMode);
   const setViewMode = useRotaStore((s) => s.setViewMode);
-  const { data: scheduleData, isLoading, refetch } = useQuery({
+  const { data: scheduleData, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['schedule', currentDate.toISOString()],
     queryFn: async () => {
       const res = await fetch(`/api/schedule?date=${currentDate.toISOString()}`);
@@ -72,10 +72,29 @@ export function HomePage() {
           <TabsContent value="dashboard" className="mt-6">
             {isLoading ? (
               <div className="h-[400px] w-full bg-muted animate-pulse rounded-lg" />
+            ) : isError ? (
+              <div className="flex flex-col items-center justify-center h-[400px] border rounded-lg bg-muted/50">
+                <RefreshCw className="h-12 w-12 animate-spin text-muted-foreground mb-4" />
+                <h3 className="text-lg font-semibold mb-2">Failed to load schedule</h3>
+                <p className="text-muted-foreground mb-4 max-w-md text-center">
+                  {error instanceof Error ? error.message : 'An unexpected error occurred'}
+                </p>
+                <Button onClick={() => refetch()} variant="outline">
+                  Try Again
+                </Button>
+              </div>
+            ) : !scheduleData ? (
+              <div className="flex flex-col items-center justify-center h-[400px] border rounded-lg bg-muted/50">
+                <Calendar className="h-12 w-12 text-muted-foreground mb-4" />
+                <h3 className="text-lg font-semibold mb-2">No schedule available</h3>
+                <p className="text-muted-foreground text-center">
+                  No schedule data found for the selected week.
+                </p>
+              </div>
             ) : (
-              <ScheduleGrid 
-                schedule={scheduleData} 
-                staff={globalData?.staff ?? []} 
+              <ScheduleGrid
+                schedule={scheduleData}
+                staff={globalData?.staff ?? []}
               />
             )}
           </TabsContent>
